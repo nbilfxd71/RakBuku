@@ -143,6 +143,22 @@ class BorrowingController extends Controller
             return back()->with('error', 'Buku sudah dikembalikan');
         }
 
+        if ($borrowing->status !== 'borrowed') {
+            return back()->with('error', 'Buku belum diambil atau belum boleh dikembalikan');
+        }
+
+        if (!$borrowing->borrowed_at) {
+            return back()->with('error', 'Data peminjaman tidak lengkap');
+        }
+
+        if ($borrowing->borrowed_at->isFuture()) {
+            return back()->with('error', 'Tanggal peminjaman tidak valid untuk pengembalian');
+        }
+
+        if ($borrowing->returned_at) {
+            return back()->with('error', 'Buku sudah dikembalikan');
+        }
+
         // Calculate fine for late return
         $fine = $borrowing->calculateFine();
 

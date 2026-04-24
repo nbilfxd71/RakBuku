@@ -19,7 +19,7 @@
     <form action="{{ route('borrowings.index') }}" method="GET" class="space-y-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari kode, nama anggota atau judul buku..."
+                <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama anggota, kode transaksi, atau judul buku..."
                     class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500">
             </div>
             <div>

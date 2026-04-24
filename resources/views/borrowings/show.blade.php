@@ -107,7 +107,7 @@
                                 Menunggu anggota mengambil buku
                             </div>
                         @elseif($borrowing->status === 'borrowed')
-                            <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="flex-1" onsubmit="return confirm('Kembalikan buku ini?');">
+                            <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="flex-1" data-confirm="Kembalikan buku ini?">
                                 @csrf
                                 <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
                                     ✓ Kembalikan Buku
@@ -122,14 +122,14 @@
                             </button>
                         </form>
                     @elseif($borrowing->user_id === Auth::id())
-                        @if($borrowing->status === 'approved')
+                        @if($borrowing->status === 'approved' && !$borrowing->borrowed_at)
                             <form action="{{ route('borrowings.pickup', $borrowing) }}" method="POST" class="w-full" onsubmit="return confirm('Ambil buku ini sekarang? Pastikan Anda datang ke perpustakaan.');">
                                 @csrf
                                 <button type="submit" class="w-full px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700">
                                     📚 Ambil Buku
                                 </button>
                             </form>
-                        @elseif($borrowing->status === 'borrowed')
+                        @elseif($borrowing->status === 'borrowed' || $borrowing->getRealTimeStatus() === 'borrowed' || $borrowing->getRealTimeStatus() === 'overdue')
                             <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="w-full">
                                 @csrf
                                 <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
@@ -143,6 +143,14 @@
                         @elseif($borrowing->status === 'rejected')
                             <div class="w-full px-6 py-3 bg-gray-100 text-gray-800 font-semibold rounded-lg text-center">
                                 Permintaan ditolak
+                            </div>
+                        @elseif($borrowing->status === 'returned')
+                            <div class="w-full px-6 py-3 bg-green-100 text-green-800 font-semibold rounded-lg text-center">
+                                Buku sudah dikembalikan
+                            </div>
+                        @else
+                            <div class="w-full px-6 py-3 bg-gray-100 text-gray-800 font-semibold rounded-lg text-center">
+                                Status saat ini: {{ $borrowing->getStatusLabel() }}
                             </div>
                         @endif
                     @endif
@@ -245,7 +253,67 @@
     </div>
 </div>
 
+<!-- Confirmation Modal -->
+<div id="confirmationModal" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-black/40 px-4">
+    <div class="w-full max-w-md rounded-2xl bg-white shadow-2xl">
+        <div class="border-b border-gray-200 bg-gradient-to-r from-indigo-600 to-blue-600 px-6 py-5 text-white">
+            <h2 class="text-lg font-semibold">Konfirmasi Aksi</h2>
+            <p class="mt-1 text-sm text-indigo-100">Pastikan data sudah benar sebelum melanjutkan</p>
+        </div>
+        <div class="px-6 py-6">
+            <p id="confirmationMessage" class="text-gray-900"></p>
+        </div>
+        <div class="flex gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4">
+            <button id="cancelBtn" type="button" class="flex-1 rounded-lg border border-gray-300 bg-white px-4 py-2 font-medium text-gray-700 hover:bg-gray-100 transition">Batal</button>
+            <button id="confirmBtn" type="button" class="flex-1 rounded-lg bg-indigo-600 px-4 py-2 font-medium text-white hover:bg-indigo-700 transition">Lanjutkan</button>
+        </div>
+    </div>
+</div>
+
 <script>
+    // Confirmation modal handler
+    document.addEventListener('DOMContentLoaded', function() {
+        const confirmationModal = document.getElementById('confirmationModal');
+        const confirmationMessage = document.getElementById('confirmationMessage');
+        const cancelBtn = document.getElementById('cancelBtn');
+        const confirmBtn = document.getElementById('confirmBtn');
+        let pendingForm = null;
+
+        // Intercept form submissions with data-confirm attribute
+        document.querySelectorAll('form[data-confirm]').forEach(form => {
+            form.addEventListener('submit', function(e) {
+                e.preventDefault();
+                const message = this.getAttribute('data-confirm');
+                pendingForm = this;
+                confirmationMessage.textContent = message;
+                confirmationModal.classList.remove('hidden');
+            });
+        });
+
+        // Handle confirm button
+        confirmBtn.addEventListener('click', function() {
+            if (pendingForm) {
+                pendingForm.removeAttribute('data-confirm');
+                confirmationModal.classList.add('hidden');
+                pendingForm.submit();
+            }
+        });
+
+        // Handle cancel button
+        cancelBtn.addEventListener('click', function() {
+            confirmationModal.classList.add('hidden');
+            pendingForm = null;
+        });
+
+        // Close modal on backdrop click
+        confirmationModal.addEventListener('click', function(e) {
+            if (e.target === confirmationModal) {
+                confirmationModal.classList.add('hidden');
+                pendingForm = null;
+            }
+        });
+    });
+
     // Data for real-time status update
     const borrowingData = {
         status: '{{ $borrowing->status }}',
@@ -311,8 +379,10 @@
 
         // Update status badge
         const statusBadge = document.getElementById('status-badge');
-        statusBadge.className = `inline-block px-3 py-1 ${colorClass} rounded-full text-sm font-semibold`;
-        statusBadge.textContent = statusLabel;
+        if (statusBadge) {
+            statusBadge.className = `inline-block px-3 py-1 ${colorClass} rounded-full text-sm font-semibold`;
+            statusBadge.textContent = statusLabel;
+        }
 
         // Update status summary
         const statusSummary = document.getElementById('status-summary');
