@@ -26,15 +26,29 @@ class BorrowingController extends Controller
 
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->whereHas('user', function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%");
-            })->orWhereHas('book', function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%");
+            $query->where(function ($q) use ($search) {
+                $q->where('transaction_code', 'like', "%{$search}%")
+                  ->orWhereHas('user', function ($q) use ($search) {
+                      $q->where('name', 'like', "%{$search}%");
+                  })
+                  ->orWhereHas('book', function ($q) use ($search) {
+                      $q->where('title', 'like', "%{$search}%");
+                  });
             });
         }
 
         if ($request->filled('status')) {
-            $query->where('status', $request->status);
+            if ($request->status === 'pending') {
+                $query->where('status', 'pending');
+            } elseif ($request->status === 'approved') {
+                $query->where('status', 'approved');
+            } elseif ($request->status === 'active') {
+                $query->whereIn('status', ['borrowed', 'approved']);
+            } elseif ($request->status === 'returned') {
+                $query->where('status', 'returned');
+            } elseif ($request->status === 'rejected') {
+                $query->where('status', 'rejected');
+            }
         }
 
         $borrowings = $query->latest()->paginate(15);
@@ -42,26 +56,16 @@ class BorrowingController extends Controller
         return view('borrowings.index', ['borrowings' => $borrowings]);
     }
 
-    public function create()
+    public function request()
     {
-        if (!Auth::user()->isAdmin()) {
-            return redirect()->route('borrowings.index')->with('error', 'Akses ditolak');
-        }
-
-        $users = User::where('role', 'user')->get();
         $books = Book::where('available_quantity', '>', 0)->get();
 
-        return view('borrowings.create', ['users' => $users, 'books' => $books]);
+        return view('borrowings.request', ['books' => $books]);
     }
 
-    public function store(Request $request)
+    public function storeRequest(Request $request)
     {
-        if (!Auth::user()->isAdmin()) {
-            return redirect()->route('borrowings.index')->with('error', 'Akses ditolak');
-        }
-
         $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
             'book_id' => 'required|exists:books,id',
             'due_date' => 'required|date|after:today',
             'notes' => 'nullable|string',
@@ -73,20 +77,26 @@ class BorrowingController extends Controller
             return back()->with('error', 'Buku tidak tersedia');
         }
 
+        // Check if user already has pending request for this book
+        $existingRequest = Borrowing::where('user_id', Auth::id())
+            ->where('book_id', $validated['book_id'])
+            ->whereIn('status', ['pending', 'approved'])
+            ->first();
+
+        if ($existingRequest) {
+            return back()->with('error', 'Anda sudah memiliki permintaan peminjaman untuk buku ini yang belum selesai');
+        }
+
         $borrowing = Borrowing::create([
-            'user_id' => $validated['user_id'],
+            'user_id' => Auth::id(),
             'book_id' => $validated['book_id'],
-            'borrowed_at' => now(),
+            'transaction_code' => Borrowing::generateTransactionCode(),
             'due_date' => $validated['due_date'],
-            'status' => 'borrowed',
+            'status' => 'pending',
             'notes' => $validated['notes'],
         ]);
 
-        $book->update([
-            'available_quantity' => $book->available_quantity - 1,
-        ]);
-
-        return redirect()->route('borrowings.index')->with('success', 'Peminjaman berhasil dibuat');
+        return redirect()->route('borrowings.index')->with('success', 'Permintaan peminjaman berhasil dikirim, menunggu persetujuan admin');
     }
 
     public function show(Borrowing $borrowing)
@@ -155,6 +165,67 @@ class BorrowingController extends Controller
         return back()->with('success', $message);
     }
 
+    public function approve(Borrowing $borrowing)
+    {
+        if (!Auth::user()->isAdmin()) {
+            return redirect()->route('borrowings.index')->with('error', 'Akses ditolak');
+        }
+
+        if ($borrowing->status !== 'pending') {
+            return back()->with('error', 'Permintaan sudah diproses');
+        }
+
+        $book = $borrowing->book;
+        if ($book->available_quantity <= 0) {
+            return back()->with('error', 'Buku tidak tersedia saat ini');
+        }
+
+        $borrowing->update([
+            'status' => 'approved',
+        ]);
+
+        $book->update([
+            'available_quantity' => $book->available_quantity - 1,
+        ]);
+
+        return back()->with('success', 'Permintaan peminjaman disetujui. Anggota dapat mengambil buku di perpustakaan.');
+    }
+
+    public function reject(Borrowing $borrowing)
+    {
+        if (!Auth::user()->isAdmin()) {
+            return redirect()->route('borrowings.index')->with('error', 'Akses ditolak');
+        }
+
+        if ($borrowing->status !== 'pending') {
+            return back()->with('error', 'Permintaan sudah diproses');
+        }
+
+        $borrowing->update([
+            'status' => 'rejected',
+        ]);
+
+        return back()->with('success', 'Permintaan peminjaman ditolak');
+    }
+
+    public function pickup(Borrowing $borrowing)
+    {
+        if (!Auth::user()->isAdmin() && $borrowing->user_id !== Auth::id()) {
+            return redirect()->route('borrowings.index')->with('error', 'Akses ditolak');
+        }
+
+        if ($borrowing->status !== 'approved') {
+            return back()->with('error', 'Buku belum disetujui untuk dipinjam');
+        }
+
+        $borrowing->update([
+            'status' => 'borrowed',
+            'borrowed_at' => now(),
+        ]);
+
+        return back()->with('success', 'Buku berhasil diambil. Selamat membaca!');
+    }
+
     public function destroy(Borrowing $borrowing)
     {
         if (!Auth::user()->isAdmin()) {
@@ -181,26 +252,14 @@ class BorrowingController extends Controller
 
         $existingBorrowing = Borrowing::where('user_id', Auth::id())
             ->where('book_id', $book->id)
-            ->where('status', 'borrowed')
+            ->whereIn('status', ['pending', 'approved', 'borrowed'])
             ->first();
 
         if ($existingBorrowing) {
-            return back()->with('error', 'Anda sudah meminjam buku ini');
+            return back()->with('error', 'Anda sudah memiliki permintaan peminjaman untuk buku ini');
         }
 
-        $borrowing = Borrowing::create([
-            'user_id' => Auth::id(),
-            'book_id' => $book->id,
-            'borrowed_at' => now(),
-            'due_date' => now()->addDays(7),
-            'status' => 'borrowed',
-        ]);
-
-        $book->update([
-            'available_quantity' => $book->available_quantity - 1,
-        ]);
-
-        return redirect()->route('borrowings.show', $borrowing)->with('success', 'Buku berhasil dipinjam selama 7 hari');
+        return redirect()->route('borrowings.request', ['book' => $book->id]);
     }
 }
 

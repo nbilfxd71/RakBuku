@@ -51,6 +51,10 @@
                     <h2 class="text-xl font-bold text-gray-900 mb-4">📅 Informasi Transaksi</h2>
                     <div class="space-y-3">
                         <div class="flex justify-between">
+                            <span class="text-gray-700 font-medium">Kode Peminjaman:</span>
+                            <span class="text-gray-900 font-semibold font-mono bg-gray-100 px-2 py-1 rounded">{{ $borrowing->transaction_code }}</span>
+                        </div>
+                        <div class="flex justify-between">
                             <span class="text-gray-700 font-medium">Tanggal Peminjaman:</span>
                             <span class="text-gray-900 font-semibold">{{ $borrowing->borrowed_at->format('d M Y H:i') }}</span>
                         </div>
@@ -63,16 +67,15 @@
                                 <span class="text-gray-700 font-medium">Tanggal Pengembalian:</span>
                                 <span class="text-gray-900 font-semibold">{{ $borrowing->returned_at->format('d M Y H:i') }}</span>
                             </div>
+                        @elseif($borrowing->status === 'approved')
+                            <div class="flex justify-between">
+                                <span class="text-gray-700 font-medium">Tanggal Disetujui:</span>
+                                <span class="text-gray-900 font-semibold">{{ $borrowing->updated_at->format('d M Y H:i') }}</span>
+                            </div>
                         @endif
                         <div class="flex justify-between border-t border-gray-200 pt-3">
                             <span class="text-gray-700 font-medium">Status:</span>
-                            @if($borrowing->status === 'borrowed')
-                                <span class="inline-block px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm font-semibold">Sedang Dipinjam</span>
-                            @elseif($borrowing->status === 'returned')
-                                <span class="inline-block px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm font-semibold">Dikembalikan</span>
-                            @else
-                                <span class="inline-block px-3 py-1 bg-red-100 text-red-800 rounded-full text-sm font-semibold">Terlambat</span>
-                            @endif
+                            <span id="status-badge" class="inline-block px-3 py-1 {{ $borrowing->getStatusColorClass() }} rounded-full text-sm font-semibold">{{ $borrowing->getStatusLabel() }}</span>
                         </div>
                     </div>
                 </div>
@@ -86,16 +89,30 @@
 
                 <div class="flex gap-4 pt-4">
                     @if(Auth::user()->isAdmin())
-                        @if($borrowing->status === 'borrowed')
+                        @if($borrowing->status === 'pending')
+                            <form action="{{ route('borrowings.approve', $borrowing) }}" method="POST" class="flex-1" onsubmit="return confirm('Setujui permintaan peminjaman ini?');">
+                                @csrf
+                                <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
+                                    ✓ Setujui Permintaan
+                                </button>
+                            </form>
+                            <form action="{{ route('borrowings.reject', $borrowing) }}" method="POST" class="flex-1" onsubmit="return confirm('Tolak permintaan peminjaman ini?');">
+                                @csrf
+                                <button type="submit" class="w-full px-6 py-3 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700">
+                                    ✗ Tolak Permintaan
+                                </button>
+                            </form>
+                        @elseif($borrowing->status === 'approved')
+                            <div class="flex-1 px-6 py-3 bg-purple-100 text-purple-800 font-semibold rounded-lg text-center">
+                                Menunggu anggota mengambil buku
+                            </div>
+                        @elseif($borrowing->status === 'borrowed')
                             <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="flex-1" onsubmit="return confirm('Kembalikan buku ini?');">
                                 @csrf
                                 <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
                                     ✓ Kembalikan Buku
                                 </button>
                             </form>
-                            <a href="{{ route('borrowings.edit', $borrowing) }}" class="flex-1 px-6 py-3 bg-yellow-600 text-white font-semibold rounded-lg hover:bg-yellow-700 text-center">
-                                ✎ Edit
-                            </a>
                         @endif
                         <form action="{{ route('borrowings.destroy', $borrowing) }}" method="POST" class="flex-1" onsubmit="return confirm('Hapus transaksi ini?');">
                             @csrf
@@ -104,13 +121,30 @@
                                 🗑 Hapus
                             </button>
                         </form>
-                    @elseif($borrowing->user_id === Auth::id() && $borrowing->status === 'borrowed')
-                        <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="w-full">
-                            @csrf
-                            <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
-                                ✓ Kembalikan Buku
-                            </button>
-                        </form>
+                    @elseif($borrowing->user_id === Auth::id())
+                        @if($borrowing->status === 'approved')
+                            <form action="{{ route('borrowings.pickup', $borrowing) }}" method="POST" class="w-full" onsubmit="return confirm('Ambil buku ini sekarang? Pastikan Anda datang ke perpustakaan.');">
+                                @csrf
+                                <button type="submit" class="w-full px-6 py-3 bg-purple-600 text-white font-semibold rounded-lg hover:bg-purple-700">
+                                    📚 Ambil Buku
+                                </button>
+                            </form>
+                        @elseif($borrowing->status === 'borrowed')
+                            <form action="{{ route('borrowings.return', $borrowing) }}" method="POST" class="w-full">
+                                @csrf
+                                <button type="submit" class="w-full px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700">
+                                    ✓ Kembalikan Buku
+                                </button>
+                            </form>
+                        @elseif($borrowing->status === 'pending')
+                            <div class="w-full px-6 py-3 bg-blue-100 text-blue-800 font-semibold rounded-lg text-center">
+                                Menunggu persetujuan admin
+                            </div>
+                        @elseif($borrowing->status === 'rejected')
+                            <div class="w-full px-6 py-3 bg-gray-100 text-gray-800 font-semibold rounded-lg text-center">
+                                Permintaan ditolak
+                            </div>
+                        @endif
                     @endif
                 </div>
             </div>
@@ -123,13 +157,21 @@
             <div class="space-y-3 text-sm">
                 <div>
                     <span class="font-semibold text-gray-700">Status:</span>
-                    <span class="block font-bold">
-                        @if($borrowing->status === 'borrowed')
-                            <span class="text-yellow-600">Sedang Dipinjam</span>
-                        @elseif($borrowing->status === 'returned')
-                            <span class="text-green-600">Dikembalikan</span>
-                        @else
-                            <span class="text-red-600">Terlambat</span>
+                    <span id="status-summary" class="block font-bold">
+                        @if($borrowing->getRealTimeStatus() === 'pending')
+                            <span class="text-blue-600">Menunggu Persetujuan</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'approved')
+                            <span class="text-purple-600">Disetujui (Belum Diambil)</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'borrowed')
+                            <span class="text-yellow-600">Sedang Dipinjam (Tepat Waktu)</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'overdue')
+                            <span class="text-red-600">Sedang Dipinjam (Terlambat)</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'returned_ontime')
+                            <span class="text-green-600">Dikembalikan (Tepat Waktu)</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'returned_late')
+                            <span class="text-orange-600">Dikembalikan (Terlambat)</span>
+                        @elseif($borrowing->getRealTimeStatus() === 'rejected')
+                            <span class="text-gray-600">Ditolak</span>
                         @endif
                     </span>
                 </div>
@@ -140,7 +182,18 @@
                 @if($borrowing->returned_at)
                     <div>
                         <span class="font-semibold text-gray-700">Lama Peminjaman:</span>
-                        <span class="block">{{ $borrowing->borrowed_at->diffInDays($borrowing->returned_at) }} hari</span>
+                        <span id="actual-duration" class="block">@php
+                            $diff = $borrowing->borrowed_at->diff($borrowing->returned_at);
+                            echo $diff->d . ' hari ' . $diff->h . ' jam ' . $diff->i . ' menit';
+                        @endphp</span>
+                    </div>
+                @else
+                    <div>
+                        <span class="font-semibold text-gray-700">Lama Peminjaman Saat Ini:</span>
+                        <span id="current-duration" class="block">@php
+                            $diff = $borrowing->borrowed_at->diff(now());
+                            echo $diff->d . ' hari ' . $diff->h . ' jam ' . $diff->i . ' menit';
+                        @endphp</span>
                     </div>
                 @endif
             </div>
@@ -183,7 +236,7 @@
                 <div class="space-y-3 text-sm">
                     <div>
                         <span class="font-semibold text-blue-700">Sisa Waktu:</span>
-                        <span class="block font-bold text-lg text-blue-600">{{ now()->diffInDays($borrowing->due_date) }} hari</span>
+                        <span id="remaining-time" class="block font-bold text-lg text-blue-600">{{ now()->diffInDays($borrowing->due_date) }} hari</span>
                     </div>
                     <p class="text-blue-600 text-xs mt-2">Kembalikan sebelum jatuh tempo untuk menghindari denda</p>
                 </div>
@@ -191,4 +244,93 @@
         @endif
     </div>
 </div>
+
+<script>
+    // Data for real-time status update
+    const borrowingData = {
+        status: '{{ $borrowing->status }}',
+        dueDate: '{{ $borrowing->due_date->toISOString() }}',
+        returnedAt: '{{ $borrowing->returned_at ? $borrowing->returned_at->toISOString() : null }}',
+        borrowedAt: '{{ $borrowing->borrowed_at->toISOString() }}'
+    };
+
+    function updateStatus() {
+        const now = new Date();
+        const dueDate = new Date(borrowingData.dueDate);
+        const returnedAt = borrowingData.returnedAt ? new Date(borrowingData.returnedAt) : null;
+        const borrowedAt = new Date(borrowingData.borrowedAt);
+
+        let currentStatus, statusLabel, colorClass;
+
+        if (borrowingData.status === 'returned') {
+            const checkDate = returnedAt || now;
+            const isLate = checkDate > dueDate;
+            currentStatus = isLate ? 'returned_late' : 'returned_ontime';
+            statusLabel = isLate ? 'Dikembalikan (Terlambat)' : 'Dikembalikan (Tepat Waktu)';
+            colorClass = isLate ? 'bg-orange-100 text-orange-800' : 'bg-green-100 text-green-800';
+        } else {
+            const isOverdue = now > dueDate;
+            currentStatus = isOverdue ? 'overdue' : 'borrowed';
+            statusLabel = isOverdue ? 'Sedang Dipinjam (Terlambat)' : 'Sedang Dipinjam (Tepat Waktu)';
+            colorClass = isOverdue ? 'bg-red-100 text-red-800' : 'bg-yellow-100 text-yellow-800';
+
+            // Update remaining time if still borrowed
+            if (!isOverdue) {
+                const remainingTime = document.getElementById('remaining-time');
+                if (remainingTime) {
+                    const diffTime = dueDate - now;
+                    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                    remainingTime.textContent = diffDays + ' hari';
+                }
+            }
+
+            // Update current duration for active borrowings
+            const currentDuration = document.getElementById('current-duration');
+            if (currentDuration) {
+                const diffTime = now - borrowedAt;
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                const diffHours = Math.floor((diffTime % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const diffMinutes = Math.floor((diffTime % (1000 * 60 * 60)) / (1000 * 60));
+
+                currentDuration.textContent = diffDays + ' hari ' + diffHours + ' jam ' + diffMinutes + ' menit';
+            }
+        }
+
+        // Update actual duration for returned books (more detailed format)
+        if (borrowingData.status === 'returned' && returnedAt) {
+            const actualDuration = document.getElementById('actual-duration');
+            if (actualDuration) {
+                const diffTime = returnedAt - borrowedAt;
+                const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+                const diffHours = Math.floor((diffTime % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+                const diffMinutes = Math.floor((diffTime % (1000 * 60 * 60)) / (1000 * 60));
+
+                actualDuration.textContent = diffDays + ' hari ' + diffHours + ' jam ' + diffMinutes + ' menit';
+            }
+        }
+
+        // Update status badge
+        const statusBadge = document.getElementById('status-badge');
+        statusBadge.className = `inline-block px-3 py-1 ${colorClass} rounded-full text-sm font-semibold`;
+        statusBadge.textContent = statusLabel;
+
+        // Update status summary
+        const statusSummary = document.getElementById('status-summary');
+        if (statusSummary) {
+            let summaryColor;
+            if (currentStatus === 'borrowed') summaryColor = 'text-yellow-600';
+            else if (currentStatus === 'overdue') summaryColor = 'text-red-600';
+            else if (currentStatus === 'returned_ontime') summaryColor = 'text-green-600';
+            else if (currentStatus === 'returned_late') summaryColor = 'text-orange-600';
+
+            statusSummary.innerHTML = `<span class="${summaryColor}">${statusLabel}</span>`;
+        }
+    }
+
+    // Update status immediately
+    updateStatus();
+
+    // Update every minute for real-time duration
+    setInterval(updateStatus, 60000);
+</script>
 @endsection

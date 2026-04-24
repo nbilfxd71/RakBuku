@@ -28,6 +28,11 @@ Route::resource('books', BookController::class);
 
 // Borrowings/Transactions
 Route::resource('borrowings', BorrowingController::class);
+Route::get('/borrowings/request/{book?}', [BorrowingController::class, 'request'])->name('borrowings.request')->middleware('auth');
+Route::post('/borrowings/request', [BorrowingController::class, 'storeRequest'])->name('borrowings.storeRequest')->middleware('auth');
+Route::post('/borrowings/{borrowing}/approve', [BorrowingController::class, 'approve'])->name('borrowings.approve')->middleware('auth');
+Route::post('/borrowings/{borrowing}/reject', [BorrowingController::class, 'reject'])->name('borrowings.reject')->middleware('auth');
+Route::post('/borrowings/{borrowing}/pickup', [BorrowingController::class, 'pickup'])->name('borrowings.pickup')->middleware('auth');
 Route::post('/borrowings/{borrowing}/return', [BorrowingController::class, 'return'])->name('borrowings.return')->middleware('auth');
 Route::post('/books/{book}/borrow', [BorrowingController::class, 'borrow'])->name('books.borrow')->middleware('auth');
 

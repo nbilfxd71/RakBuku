@@ -12,6 +12,7 @@ class Borrowing extends Model
     protected $fillable = [
         'user_id',
         'book_id',
+        'transaction_code',
         'borrowed_at',
         'due_date',
         'returned_at',
@@ -87,5 +88,88 @@ class Borrowing extends Model
             : now();
 
         return $checkDate->gt($this->due_date);
+    }
+
+    /**
+     * Get real-time status
+     */
+    public function getRealTimeStatus()
+    {
+        // If rejected, return rejected
+        if ($this->status === 'rejected') {
+            return 'rejected';
+        }
+
+        // If pending, return pending
+        if ($this->status === 'pending') {
+            return 'pending';
+        }
+
+        // If approved but not yet borrowed, return approved
+        if ($this->status === 'approved' && !$this->borrowed_at) {
+            return 'approved';
+        }
+
+        if ($this->status === 'returned') {
+            return $this->isOverdue() ? 'returned_late' : 'returned_ontime';
+        }
+
+        return $this->isOverdue() ? 'overdue' : 'borrowed';
+    }
+
+    /**
+     * Get status label
+     */
+    public function getStatusLabel()
+    {
+        return match($this->getRealTimeStatus()) {
+            'pending' => 'Menunggu Persetujuan',
+            'approved' => 'Disetujui (Belum Diambil)',
+            'borrowed' => 'Sedang Dipinjam (Tepat Waktu)',
+            'overdue' => 'Sedang Dipinjam (Terlambat)',
+            'returned_ontime' => 'Dikembalikan (Tepat Waktu)',
+            'returned_late' => 'Dikembalikan (Terlambat)',
+            'rejected' => 'Ditolak',
+            default => 'Unknown'
+        };
+    }
+
+    /**
+     * Get status color class
+     */
+    public function getStatusColorClass()
+    {
+        return match($this->getRealTimeStatus()) {
+            'pending' => 'bg-blue-100 text-blue-800',
+            'approved' => 'bg-purple-100 text-purple-800',
+            'borrowed' => 'bg-yellow-100 text-yellow-800',
+            'overdue' => 'bg-red-100 text-red-800',
+            'returned_ontime' => 'bg-green-100 text-green-800',
+            'returned_late' => 'bg-orange-100 text-orange-800',
+            'rejected' => 'bg-gray-100 text-gray-800',
+            default => 'bg-gray-100 text-gray-800'
+        };
+    }
+
+    /**
+     * Generate unique transaction code
+     */
+    public static function generateTransactionCode()
+    {
+        do {
+            $date = now()->format('Ymd');
+            $random = strtoupper(substr(md5(uniqid()), 0, 6));
+            $code = "BRW-{$date}-{$random}";
+
+            // Check if transaction_code column exists
+            try {
+                $exists = self::where('transaction_code', $code)->exists();
+            } catch (\Illuminate\Database\QueryException $e) {
+                // If column doesn't exist, assume it's unique
+                $exists = false;
+            }
+        } while ($exists);
+
+        return $code;
     }
 }

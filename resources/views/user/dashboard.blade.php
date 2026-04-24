@@ -4,8 +4,17 @@
 
 @section('content')
 <div class="mb-8">
-    <h1 class="text-4xl font-bold text-gray-900 mb-2">Dashboard Saya</h1>
-    <p class="text-gray-600">Halo {{ Auth::user()->name }}! 👋</p>
+    <div class="flex justify-between items-center">
+        <div>
+            <h1 class="text-4xl font-bold text-gray-900 mb-2">Dashboard Saya</h1>
+            <p class="text-gray-600">Halo {{ Auth::user()->name }}! 👋</p>
+        </div>
+        <div>
+            <a href="{{ route('borrowings.request') }}" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-6 rounded-lg shadow-lg transition duration-300">
+                📚 Ajukan Peminjaman
+            </a>
+        </div>
+    </div>
 </div>
 
 <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
@@ -52,10 +61,16 @@
                                     <td class="py-4 px-4 text-gray-600">{{ $borrowing->borrowed_at->format('d M Y') }}</td>
                                     <td class="py-4 px-4 text-gray-600">{{ $borrowing->due_date->format('d M Y') }}</td>
                                     <td class="py-4 px-4">
-                                        @if($borrowing->status === 'borrowed')
+                                        @if($borrowing->status === 'active')
                                             <span class="inline-block px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-semibold">Sedang Dipinjam</span>
                                         @elseif($borrowing->status === 'returned')
                                             <span class="inline-block px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-semibold">Dikembalikan</span>
+                                        @elseif($borrowing->status === 'pending')
+                                            <span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold">Menunggu Persetujuan</span>
+                                        @elseif($borrowing->status === 'approved')
+                                            <span class="inline-block px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-semibold">Disetujui - Ambil Buku</span>
+                                        @elseif($borrowing->status === 'rejected')
+                                            <span class="inline-block px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-semibold">Ditolak</span>
                                         @else
                                             <span class="inline-block px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-semibold">Terlambat</span>
                                         @endif
@@ -92,10 +107,18 @@
                 </li>
                 <li class="flex items-start">
                     <span class="font-bold mr-2">3.</span>
-                    <span>Buku akan otomatis dipinjam selama 7 hari</span>
+                    <span>Pilih tanggal pengembalian dan ajukan permintaan</span>
                 </li>
                 <li class="flex items-start">
                     <span class="font-bold mr-2">4.</span>
+                    <span>Tunggu persetujuan dari admin</span>
+                </li>
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">5.</span>
+                    <span>Setelah disetujui, ambil buku di perpustakaan</span>
+                </li>
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">6.</span>
                     <span>Kembalikan melalui halaman riwayat peminjaman</span>
                 </li>
             </ul>
