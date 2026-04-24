@@ -1,0 +1,105 @@
+@extends('layouts.app')
+
+@section('title', 'User Dashboard')
+
+@section('content')
+<div class="mb-8">
+    <h1 class="text-4xl font-bold text-gray-900 mb-2">Dashboard Saya</h1>
+    <p class="text-gray-600">Halo {{ Auth::user()->name }}! 👋</p>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+    <div class="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl shadow-lg p-6 text-white">
+        <div class="text-3xl mb-2">📚</div>
+        <h3 class="text-sm font-medium opacity-90 mb-1">Sedang Dipinjam</h3>
+        <p class="text-3xl font-bold">{{ $activeBorrowings }}</p>
+    </div>
+
+    <div class="bg-gradient-to-br from-green-500 to-green-600 rounded-xl shadow-lg p-6 text-white">
+        <div class="text-3xl mb-2">✓</div>
+        <h3 class="text-sm font-medium opacity-90 mb-1">Total Peminjaman</h3>
+        <p class="text-3xl font-bold">{{ $totalBorrowings }}</p>
+    </div>
+
+    <div class="bg-gradient-to-br from-purple-500 to-purple-600 rounded-xl shadow-lg p-6 text-white">
+        <div class="text-3xl mb-2">📖</div>
+        <h3 class="text-sm font-medium opacity-90 mb-1">Jelajahi Buku</h3>
+        <p class="text-3xl font-bold"><a href="{{ route('books.index') }}" class="hover:underline">Lihat</a></p>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
+    <div class="lg:col-span-2">
+        <div class="bg-white rounded-xl shadow-lg p-6">
+            <h2 class="text-2xl font-bold text-gray-900 mb-4">📚 Riwayat Peminjaman Saya</h2>
+            
+            @if($myBorrowings->count() > 0)
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead>
+                            <tr class="border-b border-gray-200">
+                                <th class="text-left py-3 px-4 font-semibold text-gray-700">Judul Buku</th>
+                                <th class="text-left py-3 px-4 font-semibold text-gray-700">Tanggal Peminjaman</th>
+                                <th class="text-left py-3 px-4 font-semibold text-gray-700">Jatuh Tempo</th>
+                                <th class="text-left py-3 px-4 font-semibold text-gray-700">Status</th>
+                                <th class="text-left py-3 px-4 font-semibold text-gray-700">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($myBorrowings as $borrowing)
+                                <tr class="border-b border-gray-100 hover:bg-gray-50">
+                                    <td class="py-4 px-4 text-gray-900">{{ $borrowing->book->title }}</td>
+                                    <td class="py-4 px-4 text-gray-600">{{ $borrowing->borrowed_at->format('d M Y') }}</td>
+                                    <td class="py-4 px-4 text-gray-600">{{ $borrowing->due_date->format('d M Y') }}</td>
+                                    <td class="py-4 px-4">
+                                        @if($borrowing->status === 'borrowed')
+                                            <span class="inline-block px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-xs font-semibold">Sedang Dipinjam</span>
+                                        @elseif($borrowing->status === 'returned')
+                                            <span class="inline-block px-3 py-1 bg-green-100 text-green-800 rounded-full text-xs font-semibold">Dikembalikan</span>
+                                        @else
+                                            <span class="inline-block px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-semibold">Terlambat</span>
+                                        @endif
+                                    </td>
+                                    <td class="py-4 px-4">
+                                        <a href="{{ route('borrowings.show', $borrowing) }}" class="text-indigo-600 hover:text-indigo-700 font-semibold text-sm">Lihat</a>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-6">
+                    {{ $myBorrowings->links() }}
+                </div>
+            @else
+                <p class="text-gray-600 text-center py-8">Anda belum meminjam buku. <a href="{{ route('books.index') }}" class="text-indigo-600 hover:text-indigo-700 font-semibold">Jelajahi buku sekarang</a></p>
+            @endif
+        </div>
+    </div>
+
+    <div>
+        <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-6 h-full">
+            <h2 class="text-lg font-bold text-indigo-900 mb-4">📌 Panduan Cepat</h2>
+            <ul class="space-y-3 text-sm text-indigo-800">
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">1.</span>
+                    <span>Kunjungi halaman <a href="{{ route('books.index') }}" class="underline">Buku</a> untuk melihat koleksi</span>
+                </li>
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">2.</span>
+                    <span>Klik tombol "Pinjam" pada buku pilihan</span>
+                </li>
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">3.</span>
+                    <span>Buku akan otomatis dipinjam selama 7 hari</span>
+                </li>
+                <li class="flex items-start">
+                    <span class="font-bold mr-2">4.</span>
+                    <span>Kembalikan melalui halaman riwayat peminjaman</span>
+                </li>
+            </ul>
+        </div>
+    </div>
+</div>
+@endsection
